@@ -1,0 +1,1875 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>TruthLens — Fake Review Detector</title>
+  <link rel="icon" type="image/svg+xml" href="/frontend/favicon.svg" />
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:ital,wght@0,300;0,400;1,300&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet"/>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --surface: #fff8f3;
+      --surface2: #ffeedd;
+      --border: #f0d5bb;
+      --accent: #ff6b00;
+      --accent2: #e63946;
+      --accent3: #2d9e6b;
+      --text: #1a1208;
+      --muted: #a07850;
+      --fake: #e63946;
+      --real: #2d9e6b;
+      --suspicious: #e07b00;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'DM Mono', monospace;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ── GRID BACKGROUND ── */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(255,107,0,0.06) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,107,0,0.06) 1px, transparent 1px);
+      background-size: 40px 40px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* ── NOISE OVERLAY ── */
+    body::after {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E");
+      pointer-events: none;
+      z-index: 0;
+      opacity: 0.4;
+    }
+
+    /* ── HEADER ── */
+    header {
+      position: relative;
+      z-index: 10;
+      padding: 28px 48px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .logo-icon {
+      width: 36px;
+      height: 36px;
+      border: 2px solid var(--accent);
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+    }
+
+    .logo-text {
+      font-family: 'Syne', sans-serif;
+      font-weight: 800;
+      font-size: 1.3rem;
+      letter-spacing: -0.02em;
+    }
+
+    .logo-text span { color: var(--accent); }
+
+    .header-badge {
+      font-size: 0.65rem;
+      letter-spacing: 0.15em;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 6px 14px;
+      border-radius: 999px;
+    }
+
+    /* ── HERO ── */
+    .hero {
+      position: relative;
+      z-index: 10;
+      text-align: center;
+      padding: 80px 48px 60px;
+    }
+
+    .hero-label {
+      display: inline-block;
+      font-size: 0.65rem;
+      letter-spacing: 0.2em;
+      color: var(--accent);
+      border: 1px solid rgba(255,107,0,0.35);
+      background: rgba(255,107,0,0.08);
+      padding: 6px 16px;
+      border-radius: 999px;
+      margin-bottom: 24px;
+    }
+
+    .hero h1 {
+      font-family: 'Syne', sans-serif;
+      font-weight: 800;
+      font-size: clamp(2.4rem, 6vw, 4.5rem);
+      line-height: 1.05;
+      letter-spacing: -0.03em;
+      margin-bottom: 20px;
+    }
+
+    .hero h1 em {
+      font-family: 'Instrument Serif', serif;
+      font-style: italic;
+      color: var(--accent);
+    }
+
+    .hero p {
+      max-width: 520px;
+      margin: 0 auto;
+      color: var(--muted);
+      font-size: 0.9rem;
+      line-height: 1.7;
+    }
+
+    /* ── STATS ROW ── */
+    .stats-row {
+      position: relative;
+      z-index: 10;
+      display: flex;
+      justify-content: center;
+      gap: 0;
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      margin: 0 48px 60px;
+    }
+
+    .stat {
+      flex: 1;
+      max-width: 200px;
+      padding: 24px 20px;
+      text-align: center;
+      border-right: 1px solid var(--border);
+    }
+
+    .stat:last-child { border-right: none; }
+
+    .stat-num {
+      font-family: 'Syne', sans-serif;
+      font-weight: 800;
+      font-size: 1.8rem;
+      color: var(--accent);
+    }
+
+    .stat-label {
+      font-size: 0.65rem;
+      letter-spacing: 0.1em;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+
+    /* ── MAIN LAYOUT ── */
+    .main {
+      position: relative;
+      z-index: 10;
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 0 48px 80px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 24px;
+    }
+
+    /* ── PANEL ── */
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+    }
+
+    .panel-header {
+      padding: 20px 24px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .panel-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent);
+    }
+
+    .panel-title {
+      font-family: 'Syne', sans-serif;
+      font-weight: 700;
+      font-size: 0.85rem;
+      letter-spacing: 0.05em;
+    }
+
+    .panel-tag {
+      margin-left: auto;
+      font-size: 0.6rem;
+      letter-spacing: 0.12em;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 3px 10px;
+      border-radius: 999px;
+    }
+
+    .panel-body { padding: 24px; }
+
+    /* ── TABS ── */
+    .tabs {
+      display: flex;
+      gap: 4px;
+      background: var(--bg);
+      border-radius: 10px;
+      padding: 4px;
+      margin-bottom: 20px;
+    }
+
+    .tab-btn {
+      flex: 1;
+      padding: 8px;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-family: 'DM Mono', monospace;
+      font-size: 0.72rem;
+      letter-spacing: 0.06em;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .tab-btn.active {
+      background: var(--surface2);
+      color: var(--accent);
+      border: 1px solid rgba(255,107,0,0.25);
+    }
+
+    /* ── TEXTAREA ── */
+    .field-label {
+      font-size: 0.65rem;
+      letter-spacing: 0.12em;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+
+    textarea {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      color: var(--text);
+      font-family: 'DM Mono', monospace;
+      font-size: 0.82rem;
+      line-height: 1.6;
+      padding: 14px 16px;
+      resize: none;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    textarea:focus { border-color: rgba(255,107,0,0.45); }
+    textarea::placeholder { color: var(--muted); }
+
+    /* ── IMAGE UPLOAD ── */
+    .upload-zone {
+      border: 2px dashed var(--border);
+      border-radius: 10px;
+      padding: 40px 20px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.2s;
+      background: var(--bg);
+      position: relative;
+    }
+
+    .upload-zone:hover, .upload-zone.drag-over {
+      border-color: rgba(255,107,0,0.45);
+      background: rgba(255,107,0,0.04);
+    }
+
+    .upload-zone input[type=file] {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      cursor: pointer;
+    }
+
+    .upload-icon { margin-bottom: 10px; color: var(--muted); }
+
+    .upload-text {
+      font-size: 0.78rem;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+    .upload-text strong { color: var(--accent); }
+
+    #preview-img {
+      width: 100%;
+      border-radius: 8px;
+      margin-top: 12px;
+      max-height: 200px;
+      object-fit: cover;
+      display: none;
+    }
+
+    /* ── META FIELDS ── */
+    .meta-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-top: 16px;
+    }
+
+    .meta-field {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+
+    .meta-field-label {
+      font-size: 0.6rem;
+      letter-spacing: 0.1em;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    .meta-field select,
+    .meta-field input {
+      width: 100%;
+      background: transparent;
+      border: none;
+      color: var(--text);
+      font-family: 'DM Mono', monospace;
+      font-size: 0.8rem;
+      outline: none;
+    }
+
+    .meta-field select option { background: var(--surface); }
+
+    /* ── RATING STARS ── */
+    .star-row {
+      display: flex;
+      gap: 6px;
+      margin-top: 4px;
+    }
+
+    .star {
+      font-size: 1.2rem;
+      cursor: pointer;
+      color: var(--border);
+      transition: color 0.15s;
+    }
+
+    .star.active { color: var(--suspicious); }
+
+    /* ── ANALYZE BUTTON ── */
+    .analyze-btn {
+      width: 100%;
+      margin-top: 20px;
+      padding: 16px;
+      background: var(--accent);
+      color: #ffffff;
+      border: none;
+      border-radius: 10px;
+      font-family: 'Syne', sans-serif;
+      font-weight: 700;
+      font-size: 0.9rem;
+      letter-spacing: 0.05em;
+      cursor: pointer;
+      position: relative;
+      overflow: hidden;
+      transition: all 0.2s;
+    }
+
+    .analyze-btn::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: rgba(0,0,0,0.1);
+      opacity: 0;
+      transition: opacity 0.2s;
+    }
+
+    .analyze-btn:hover::before { opacity: 1; }
+    .analyze-btn:active { transform: scale(0.98); }
+
+    .analyze-btn.loading {
+      pointer-events: none;
+      background: rgba(255,107,0,0.35);
+      color: var(--accent);
+    }
+
+    /* ── RESULT PANEL ── */
+    .result-panel {
+      grid-column: 1 / -1;
+      display: none;
+    }
+
+    .result-panel.show { display: block; }
+
+    /* ── VERDICT ── */
+    .verdict-bar {
+      padding: 28px 24px;
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .verdict-icon {
+      width: 64px;
+      height: 64px;
+      border-radius: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Syne', sans-serif;
+      font-weight: 800;
+      font-size: 1.6rem;
+      flex-shrink: 0;
+    }
+
+    .verdict-icon.fake { background: rgba(230,57,70,0.1); border: 1px solid rgba(230,57,70,0.3); }
+    .verdict-icon.real { background: rgba(45,158,107,0.1); border: 1px solid rgba(45,158,107,0.3); }
+    .verdict-icon.suspicious { background: rgba(224,123,0,0.1); border: 1px solid rgba(224,123,0,0.3); }
+
+    .verdict-info { flex: 1; }
+
+    .verdict-label {
+      font-size: 0.65rem;
+      letter-spacing: 0.15em;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    .verdict-title {
+      font-family: 'Syne', sans-serif;
+      font-weight: 800;
+      font-size: 1.8rem;
+      letter-spacing: -0.02em;
+    }
+
+    .verdict-title.fake { color: var(--fake); }
+    .verdict-title.real { color: var(--real); }
+    .verdict-title.suspicious { color: var(--suspicious); }
+
+    .verdict-sub { font-size: 0.8rem; color: var(--muted); margin-top: 4px; }
+
+    .confidence-wrap { text-align: right; }
+    .confidence-num {
+      font-family: 'Syne', sans-serif;
+      font-weight: 800;
+      font-size: 2.4rem;
+    }
+    .confidence-num.fake { color: var(--fake); }
+    .confidence-num.real { color: var(--real); }
+    .confidence-num.suspicious { color: var(--suspicious); }
+
+    .confidence-label { font-size: 0.65rem; letter-spacing: 0.1em; color: var(--muted); }
+
+    /* ── METRICS GRID ── */
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 0;
+    }
+
+    .metric-card {
+      padding: 20px 24px;
+      border-right: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .metric-card:nth-child(4n) { border-right: none; }
+    .metric-card:nth-last-child(-n+4) { border-bottom: none; }
+
+    .metric-label {
+      font-size: 0.6rem;
+      letter-spacing: 0.12em;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+
+    .metric-bar-wrap {
+      height: 4px;
+      background: var(--border);
+      border-radius: 2px;
+      margin: 8px 0;
+      overflow: hidden;
+    }
+
+    .metric-bar {
+      height: 100%;
+      border-radius: 2px;
+      transition: width 0.8s cubic-bezier(0.16,1,0.3,1);
+    }
+
+    .metric-value {
+      font-family: 'Syne', sans-serif;
+      font-weight: 700;
+      font-size: 1.1rem;
+    }
+
+    .metric-detail {
+      font-size: 0.65rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    /* ── NLP SIGNALS ── */
+    .signals-wrap {
+      padding: 24px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .signals-title {
+      font-size: 0.65rem;
+      letter-spacing: 0.15em;
+      color: var(--muted);
+      margin-bottom: 16px;
+    }
+
+    .signal-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .signal-tag {
+      font-size: 0.7rem;
+      padding: 5px 12px;
+      border-radius: 999px;
+      border: 1px solid;
+    }
+
+    .signal-tag.red { color: var(--fake); border-color: rgba(230,57,70,0.3); background: rgba(230,57,70,0.08); }
+    .signal-tag.yellow { color: var(--suspicious); border-color: rgba(224,123,0,0.3); background: rgba(224,123,0,0.08); }
+    .signal-tag.green { color: var(--real); border-color: rgba(45,158,107,0.3); background: rgba(45,158,107,0.08); }
+
+    /* ── CV SECTION ── */
+    .cv-section {
+      padding: 24px;
+      border-bottom: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+    }
+
+    .cv-preview {
+      border-radius: 10px;
+      overflow: hidden;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      min-height: 140px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--muted);
+      font-size: 0.75rem;
+    }
+
+    .cv-preview img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .cv-findings { display: flex; flex-direction: column; gap: 10px; }
+
+    .cv-finding {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px 14px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .cv-finding-icon { font-size: 0.65rem; flex-shrink: 0; font-family: 'DM Mono', monospace; color: var(--accent); background: rgba(255,107,0,0.1); border: 1px solid rgba(255,107,0,0.25); border-radius: 4px; padding: 2px 5px; letter-spacing: 0.05em; }
+    .cv-finding-text { font-size: 0.72rem; line-height: 1.4; }
+    .cv-finding-text strong { color: var(--text); display: block; margin-bottom: 2px; }
+    .cv-finding-text span { color: var(--muted); }
+
+    /* ── EXPLANATION ── */
+    .explanation {
+      padding: 24px;
+    }
+
+    .explanation-title {
+      font-size: 0.65rem;
+      letter-spacing: 0.15em;
+      color: var(--muted);
+      margin-bottom: 14px;
+    }
+
+    .explanation-text {
+      font-size: 0.82rem;
+      line-height: 1.8;
+      color: var(--text);
+    }
+
+    .explanation-text mark {
+      background: rgba(230,57,70,0.12);
+      color: var(--fake);
+      padding: 1px 4px;
+      border-radius: 3px;
+    }
+
+    .explanation-text .highlight-good {
+      background: rgba(45,158,107,0.1);
+      color: var(--real);
+      padding: 1px 4px;
+      border-radius: 3px;
+    }
+
+    /* ── HISTORY ── */
+    .history-panel {
+      position: relative;
+      z-index: 10;
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 0 48px 80px;
+    }
+
+    .history-header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .history-title {
+      font-family: 'Syne', sans-serif;
+      font-weight: 700;
+      font-size: 1rem;
+    }
+
+    .history-count {
+      font-size: 0.65rem;
+      color: var(--muted);
+      letter-spacing: 0.1em;
+      border: 1px solid var(--border);
+      padding: 3px 10px;
+      border-radius: 999px;
+    }
+
+    .history-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .history-item {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 20px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      cursor: pointer;
+      transition: border-color 0.2s;
+    }
+
+    .history-item:hover { border-color: rgba(255,107,0,0.25); }
+
+    .history-verdict {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .history-verdict.fake { background: var(--fake); box-shadow: 0 0 8px var(--fake); }
+    .history-verdict.real { background: var(--real); box-shadow: 0 0 8px var(--real); }
+    .history-verdict.suspicious { background: var(--suspicious); box-shadow: 0 0 8px var(--suspicious); }
+
+    .history-text {
+      flex: 1;
+      font-size: 0.78rem;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .history-badge {
+      font-size: 0.65rem;
+      letter-spacing: 0.08em;
+      padding: 3px 10px;
+      border-radius: 999px;
+    }
+
+    .history-badge.fake { color: var(--fake); background: rgba(255,77,109,0.1); border: 1px solid rgba(230,57,70,0.3); }
+    .history-badge.real { color: var(--real); background: rgba(45,158,107,0.1); border: 1px solid rgba(45,158,107,0.3); }
+    .history-badge.suspicious { color: var(--suspicious); background: rgba(224,123,0,0.1); border: 1px solid rgba(224,123,0,0.3); }
+
+    .history-pct { font-family: 'Syne', sans-serif; font-weight: 700; font-size: 0.85rem; }
+    .history-pct.fake { color: var(--fake); }
+    .history-pct.real { color: var(--real); }
+    .history-pct.suspicious { color: var(--suspicious); }
+
+    /* ── EMPTY STATE ── */
+    .empty-state {
+      text-align: center;
+      padding: 48px 24px;
+    }
+
+    .empty-icon { margin-bottom: 12px; opacity: 0.25; color: var(--muted); }
+    .empty-text { font-size: 0.78rem; color: var(--muted); }
+
+    /* ── TOAST ── */
+    .toast {
+      position: fixed;
+      bottom: 28px;
+      right: 28px;
+      z-index: 100;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 20px;
+      font-size: 0.78rem;
+      transform: translateY(80px);
+      opacity: 0;
+      transition: all 0.3s cubic-bezier(0.16,1,0.3,1);
+    }
+
+    .toast.show { transform: translateY(0); opacity: 1; }
+
+    /* ── LOADER DOTS ── */
+    .dots { display: inline-flex; gap: 4px; }
+    .dot {
+      width: 5px; height: 5px;
+      border-radius: 50%;
+      background: currentColor;
+      animation: bounce 0.8s infinite;
+    }
+    .dot:nth-child(2) { animation-delay: 0.15s; }
+    .dot:nth-child(3) { animation-delay: 0.3s; }
+
+    @keyframes bounce {
+      0%, 80%, 100% { transform: translateY(0); opacity: 0.4; }
+      40% { transform: translateY(-4px); opacity: 1; }
+    }
+
+    /* ── SCANNING ANIMATION ── */
+    @keyframes scanLine {
+      0% { transform: translateY(-100%); }
+      100% { transform: translateY(500%); }
+    }
+
+    .scan-overlay {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      border-radius: 10px;
+      display: none;
+    }
+
+    .scan-overlay.active { display: block; }
+
+    .scan-line {
+      position: absolute;
+      width: 100%;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, var(--accent), transparent);
+      animation: scanLine 1.5s linear infinite;
+    }
+
+    /* ── BULK RESULT TABLE ── */
+    .bulk-result-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 20px;
+      font-size: 0.75rem;
+    }
+    .bulk-result-table th, .bulk-result-table td {
+      text-align: left;
+      padding: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .bulk-result-table th {
+      font-family: 'Syne', sans-serif;
+      font-weight: 700;
+      color: var(--muted);
+      letter-spacing: 0.05em;
+    }
+
+    /* ── MODE SELECTOR ── */
+    .mode-selector-wrap {
+      position: relative;
+      z-index: 10;
+      max-width: 1200px;
+      margin: 0 auto 32px;
+      padding: 0 48px;
+    }
+
+    .mode-selector {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+
+    .mode-btn {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 20px 24px;
+      background: var(--surface);
+      border: 2px solid var(--border);
+      border-radius: 14px;
+      cursor: pointer;
+      transition: all 0.2s;
+      text-align: left;
+      color: var(--text);
+      font-family: 'DM Mono', monospace;
+    }
+
+    .mode-btn:hover {
+      border-color: rgba(255,107,0,0.4);
+      background: rgba(255,107,0,0.03);
+    }
+
+    .mode-btn.active {
+      border-color: var(--accent);
+      background: rgba(255,107,0,0.06);
+    }
+
+    .mode-btn-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 10px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--muted);
+      flex-shrink: 0;
+      transition: all 0.2s;
+    }
+
+    .mode-btn.active .mode-btn-icon {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .mode-btn-title {
+      font-family: 'Syne', sans-serif;
+      font-weight: 700;
+      font-size: 0.95rem;
+      letter-spacing: -0.01em;
+      margin-bottom: 4px;
+    }
+
+    .mode-btn-sub {
+      font-size: 0.68rem;
+      color: var(--muted);
+      letter-spacing: 0.02em;
+    }
+
+    .mode-btn.active .mode-btn-title { color: var(--accent); }
+
+    /* ── LINK MODE LAYOUT ── */
+    .link-main {
+      position: relative;
+      z-index: 10;
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 0 48px 40px;
+    }
+
+    .link-review-card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 18px;
+      margin-bottom: 10px;
+    }
+
+    .link-review-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+
+    .link-review-user {
+      font-family: 'Syne', sans-serif;
+      font-weight: 700;
+      font-size: 0.82rem;
+    }
+
+    .link-review-verdict {
+      font-size: 0.65rem;
+      letter-spacing: 0.08em;
+      padding: 3px 12px;
+      border-radius: 999px;
+      border: 1px solid;
+    }
+
+    .link-review-verdict.fake { color: var(--fake); background: rgba(230,57,70,0.08); border-color: rgba(230,57,70,0.3); }
+    .link-review-verdict.real { color: var(--real); background: rgba(45,158,107,0.08); border-color: rgba(45,158,107,0.3); }
+    .link-review-verdict.suspicious { color: var(--suspicious); background: rgba(224,123,0,0.08); border-color: rgba(224,123,0,0.3); }
+
+    .link-review-text {
+      font-size: 0.78rem;
+      color: var(--muted);
+      line-height: 1.6;
+      margin-bottom: 8px;
+    }
+
+    .link-review-bar-wrap {
+      height: 3px;
+      background: var(--border);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+
+    .link-review-bar { height: 100%; border-radius: 2px; }
+
+    .link-summary {
+      display: grid;
+      grid-template-columns: repeat(3,1fr);
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .link-summary-card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      text-align: center;
+    }
+
+    .link-summary-num {
+      font-family: 'Syne', sans-serif;
+      font-weight: 800;
+      font-size: 1.6rem;
+      margin-bottom: 4px;
+    }
+
+    .link-summary-label {
+      font-size: 0.6rem;
+      letter-spacing: 0.1em;
+      color: var(--muted);
+    }
+
+    @media (max-width: 900px) {
+      .mode-selector-wrap { padding: 0 20px; }
+      .mode-selector { grid-template-columns: 1fr; }
+      .link-main { padding: 0 20px 40px; }
+      .link-summary { grid-template-columns: repeat(3,1fr); }
+    }
+
+    /* ── SAFETY PANEL ── */
+    .safety-panel {
+      padding: 24px;
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+    }
+
+    .safety-label {
+      font-size: 0.65rem;
+      letter-spacing: 0.15em;
+      color: var(--muted);
+      margin-bottom: 14px;
+    }
+
+    .safety-bar-outer {
+      height: 12px;
+      background: linear-gradient(90deg,
+        #e63946 0%,
+        #e63946 20%,
+        #ff7f50 20%,
+        #ff7f50 40%,
+        #e07b00 40%,
+        #e07b00 60%,
+        #6abf69 60%,
+        #6abf69 80%,
+        #2d9e6b 80%,
+        #2d9e6b 100%
+      );
+      border-radius: 999px;
+      position: relative;
+      margin-bottom: 8px;
+    }
+
+    .safety-bar-inner {
+      position: absolute;
+      top: 50%;
+      transform: translateX(-50%) translateY(-50%);
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: white;
+      border: 3px solid var(--text);
+      box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+      transition: left 0.8s cubic-bezier(0.16,1,0.3,1);
+    }
+
+    .safety-levels {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.58rem;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin-bottom: 16px;
+    }
+
+    .safety-verdict {
+      font-family: 'Syne', sans-serif;
+      font-weight: 800;
+      font-size: 1.4rem;
+      letter-spacing: -0.02em;
+      margin-bottom: 6px;
+    }
+
+    .safety-desc {
+      font-size: 0.78rem;
+      color: var(--muted);
+      line-height: 1.7;
+    }
+
+    /* ── INPUT FOCUS STYLE ── */
+    #reviewerName:focus {
+      border-color: rgba(255,107,0,0.4);
+      outline: none;
+    }
+
+    /* ── RESPONSIVE ── */
+    @media (max-width: 900px) {
+      .main { grid-template-columns: 1fr; padding: 0 20px 60px; }
+      .result-panel { grid-column: 1; }
+      header { padding: 20px 20px; }
+      .hero { padding: 50px 20px 40px; }
+      .stats-row { margin: 0 20px 40px; }
+      .history-panel { padding: 0 20px 60px; }
+      .metrics-grid { grid-template-columns: repeat(2,1fr); }
+      .cv-section { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="7"/><line x1="16.5" y1="16.5" x2="22" y2="22"/></svg></div>
+    <div class="logo-text">Truth<span>Lens</span></div>
+  </div>
+  <div style="display:flex;align-items:center;gap:10px">
+    <div class="header-badge">NLP</div>
+    <div id="backendStatus" style="display:flex;align-items:center;gap:6px;font-size:0.62rem;letter-spacing:0.1em;color:var(--muted);border:1px solid var(--border);padding:6px 12px;border-radius:999px">
+      <span id="statusDot" style="width:6px;height:6px;border-radius:50%;background:var(--muted);display:inline-block;transition:all 0.3s"></span>
+      <span id="statusText">MEMERIKSA...</span>
+    </div>
+  </div>
+</header>
+
+<div class="hero">
+  <div class="hero-label">SISTEM DETEKSI REVIEW PALSU</div>
+  <h1>Scam Detector</h1>
+  <p>Analisis mendalam menggunakan Natural Language Processing untuk mendeteksi keaslian review produk secara otomatis.</p>
+</div>
+
+<div class="stats-row">
+  <div class="stat">
+    <div class="stat-num" id="totalAnalyzed">0</div>
+    <div class="stat-label">TOTAL DIANALISIS</div>
+  </div>
+  <div class="stat">
+    <div class="stat-num" id="fakeCount">0</div>
+    <div class="stat-label">TERDETEKSI PALSU</div>
+  </div>
+  <div class="stat">
+    <div class="stat-num" id="realCount">0</div>
+    <div class="stat-label">TERDETEKSI ASLI</div>
+  </div>
+  <div class="stat">
+    <div class="stat-num" id="avgAccuracy">—</div>
+    <div class="stat-label">RATA-RATA AKURASI</div>
+  </div>
+</div>
+
+<!-- MODE SELECTOR -->
+<div class="mode-selector-wrap">
+  <div class="mode-selector">
+    <button class="mode-btn active" id="modeManual" onclick="switchMode('manual')">
+      <div class="mode-btn-icon">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+      </div>
+      <div class="mode-btn-content">
+        <div class="mode-btn-title">Analisis Manual</div>
+        <div class="mode-btn-sub">Input nama reviewer & teks review</div>
+      </div>
+    </button>
+    <button class="mode-btn" id="modeLink" onclick="switchMode('link')">
+      <div class="mode-btn-icon">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+      </div>
+      <div class="mode-btn-content">
+        <div class="mode-btn-title">Analisis Link</div>
+        <div class="mode-btn-sub">Scan otomatis review dari link produk</div>
+      </div>
+    </button>
+  </div>
+</div>
+
+<!-- MODE: MANUAL -->
+<div id="modeManualSection">
+<div class="main">
+
+  <div class="panel">
+    <div class="panel-header">
+      <div class="panel-dot"></div>
+      <div class="panel-title">INPUT REVIEW</div>
+      <div class="panel-tag">STEP 01</div>
+    </div>
+    <div class="panel-body">
+
+      <div id="tab-text">
+        <div class="field-label">NAMA PEREVIEW</div>
+        <input type="text" id="reviewerName" placeholder="Contoh: user12345, budi_santoso, dll..." style="width:100%;background:var(--bg);border:1px solid var(--border);border-radius:10px;color:var(--text);font-family:'DM Mono',monospace;font-size:0.82rem;padding:12px 16px;outline:none;transition:border-color 0.2s;margin-bottom:14px"/>
+        <div class="field-label">KONTEN REVIEW</div>
+        <textarea id="reviewText" rows="6" placeholder="Paste atau ketik review produk di sini...&#10;&#10;Contoh: Produk ini sangat bagus! Saya sangat puas dengan kualitasnya. Pengiriman cepat dan penjual ramah. Highly recommended untuk semua orang!!!"></textarea>
+      </div>
+
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-header">
+      <div class="panel-dot"></div>
+      <div class="panel-title">METADATA PRODUK</div>
+      <div class="panel-tag">STEP 02</div>
+    </div>
+    <div class="panel-body">
+      <div class="field-label">RATING YANG DIBERIKAN</div>
+      <div class="star-row" id="starRow">
+        <span class="star" onclick="setRating(1)">★</span>
+        <span class="star" onclick="setRating(2)">★</span>
+        <span class="star" onclick="setRating(3)">★</span>
+        <span class="star" onclick="setRating(4)">★</span>
+        <span class="star" onclick="setRating(5)">★</span>
+      </div>
+
+      <div class="meta-grid" style="grid-template-columns:1fr 1fr 1fr">
+        <div class="meta-field">
+          <div class="meta-field-label">KATEGORI PRODUK</div>
+          <select id="productCategory">
+            <option value="">Pilih kategori</option>
+            <option value="elektronik">Elektronik</option>
+            <option value="fashion">Fashion</option>
+            <option value="kecantikan">Kecantikan</option>
+            <option value="makanan">Makanan & Minuman</option>
+            <option value="rumah">Peralatan Rumah</option>
+            <option value="olahraga">Olahraga</option>
+            <option value="lainnya">Lainnya</option>
+          </select>
+        </div>
+        <div class="meta-field">
+          <div class="meta-field-label">JUMLAH KATA</div>
+          <input type="text" id="wordCountDisplay" readonly placeholder="Auto" style="color: var(--muted)"/>
+        </div>
+        <div class="meta-field">
+          <div class="meta-field-label">TANGGAL REVIEW</div>
+          <input type="date" id="reviewDate" style="color-scheme:light"/>
+        </div>
+      </div>
+
+      <div style="margin-top: 16px;">
+        <div class="field-label">KONTEKS TAMBAHAN (OPSIONAL)</div>
+        <textarea id="extraContext" rows="3" placeholder="Info tambahan seperti: akun baru, hanya 1 review, dll..."></textarea>
+      </div>
+
+      <button class="analyze-btn" id="analyzeBtn" onclick="analyzeReview()">
+        ANALISIS SEKARANG
+      </button>
+    </div>
+  </div>
+
+  <div class="panel result-panel" id="resultPanel">
+    <div class="panel-header">
+      <div class="panel-dot" id="resultDot"></div>
+      <div class="panel-title">HASIL ANALISIS</div>
+      <div class="panel-tag" id="resultTag">—</div>
+    </div>
+    <div class="verdict-bar" id="verdictBar">
+      <div class="verdict-icon" id="verdictIcon">?</div>
+      <div class="verdict-info">
+        <div class="verdict-label">KEPUTUSAN SISTEM</div>
+        <div class="verdict-title" id="verdictTitle">—</div>
+        <div class="verdict-sub" id="verdictSub">—</div>
+      </div>
+      <div class="confidence-wrap">
+        <div class="confidence-num" id="confidenceNum">—</div>
+        <div class="confidence-label" id="confidenceLabel">TINGKAT KEYAKINAN</div>
+      </div>
+    </div>
+    <div class="metrics-grid" id="metricsGrid"></div>
+    <div class="signals-wrap" id="signalsWrap">
+      <div class="signals-title">SINYAL TERDETEKSI (NLP)</div>
+      <div class="signal-tags" id="signalTags"></div>
+    </div>
+    <div class="cv-section" id="cvSection" style="display:none">
+      <div>
+        <div class="signals-title" style="margin-bottom:10px">ANALISIS GAMBAR (CV)</div>
+        <div class="cv-preview" id="cvPreview">Tidak ada gambar</div>
+      </div>
+      <div>
+        <div class="signals-title" style="margin-bottom:10px">TEMUAN VISUAL</div>
+        <div class="cv-findings" id="cvFindings"></div>
+      </div>
+    </div>
+    <div class="explanation" id="explanationWrap">
+      <div class="explanation-title">PENJELASAN DETAIL</div>
+      <div class="explanation-text" id="explanationText">—</div>
+    </div>
+    <div class="safety-panel" id="safetyPanel" style="display:none">
+      <div class="safety-label">KEAMANAN TOKO</div>
+      <div class="safety-bar-outer">
+        <div class="safety-bar-inner" id="safetyBarInner"></div>
+      </div>
+      <div class="safety-levels">
+        <span>BERBAHAYA</span>
+        <span>BERISIKO</span>
+        <span>WASPADA</span>
+        <span>AMAN</span>
+        <span>SANGAT AMAN</span>
+      </div>
+      <div class="safety-verdict" id="safetyVerdict"></div>
+      <div class="safety-desc" id="safetyDesc"></div>
+    </div>
+  </div>
+
+</div>
+</div>
+
+<!-- MODE: LINK -->
+<div id="modeLinkSection" style="display:none">
+<div class="link-main">
+
+  <div class="panel" style="max-width:700px;margin:0 auto 24px">
+    <div class="panel-header">
+      <div class="panel-dot"></div>
+      <div class="panel-title">LINK PRODUK</div>
+      <div class="panel-tag">STEP 01</div>
+    </div>
+    <div class="panel-body">
+      <div class="field-label">URL PRODUK SHOPEE</div>
+      <div style="display:flex;gap:10px;align-items:flex-start">
+        <textarea id="shopeeUrl" rows="2" placeholder="Tempel link produk Shopee di sini...&#10;Contoh: https://shopee.co.id/produk-..." style="flex:1"></textarea>
+      </div>
+      <div style="font-size:0.7rem;color:var(--muted);margin-top:10px;line-height:1.6;background:rgba(255,107,0,0.05);border:1px solid rgba(255,107,0,0.15);border-radius:8px;padding:12px 14px">
+        Robot akan otomatis mengambil review dari halaman produk. Pastikan backend scraper sudah berjalan di port 8000.
+      </div>
+      <button class="analyze-btn" id="analyzeLinkBtn" onclick="analyzeLinkReview()" style="margin-top:16px">
+        SCAN REVIEW DARI LINK
+      </button>
+    </div>
+  </div>
+
+  <div class="panel link-result-panel" id="linkResultPanel" style="display:none;max-width:700px;margin:0 auto 24px">
+    <div class="panel-header">
+      <div class="panel-dot" id="linkResultDot"></div>
+      <div class="panel-title">HASIL SCAN LINK</div>
+      <div class="panel-tag" id="linkResultTag">—</div>
+    </div>
+    <div class="panel-body" id="linkResultBody">
+    </div>
+  </div>
+
+</div>
+</div>
+
+<!-- HISTORY -->
+<div class="history-panel">
+  <div class="history-header">
+    <div class="history-title">RIWAYAT ANALISIS</div>
+    <div class="history-count" id="historyCount">0 ENTRI</div>
+  </div>
+  <div class="history-list" id="historyList">
+    <div class="empty-state">
+      <div class="empty-icon"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="9" y1="7" x2="15" y2="7"/><line x1="9" y1="11" x2="15" y2="11"/><line x1="9" y1="15" x2="13" y2="15"/></svg></div>
+      <div class="empty-text">Belum ada analisis. Mulai dengan memasukkan review di atas.</div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+  /* ── STATE ── */
+  let currentRating = 0;
+  let currentMode = 'manual';
+  let history = [];
+  let stats = { total: 0, fake: 0, real: 0, suspicious: 0, totalConf: 0 };
+
+  /* ── SWITCH MODE (Manual / Link) ── */
+  function switchMode(mode) {
+    currentMode = mode;
+    document.getElementById('modeManualSection').style.display = mode === 'manual' ? 'block' : 'none';
+    document.getElementById('modeLinkSection').style.display   = mode === 'link'   ? 'block' : 'none';
+    document.getElementById('modeManual').classList.toggle('active', mode === 'manual');
+    document.getElementById('modeLink').classList.toggle('active', mode === 'link');
+  }
+
+  /* ── ANALYZE LINK ── */
+  async function analyzeLinkReview() {
+    const url = document.getElementById('shopeeUrl').value.trim();
+    if (!url) { showToast('[!] Masukkan link produk terlebih dahulu'); return; }
+    if (!url.startsWith('http')) { showToast('[!] Link tidak valid, harus diawali https://'); return; }
+
+    const btn = document.getElementById('analyzeLinkBtn');
+    btn.classList.add('loading');
+    btn.innerHTML = 'MENGAMBIL REVIEW <span class="dots"><span class="dot"></span><span class="dot"></span><span class="dot"></span></span>';
+
+    try {
+      const data = await runLinkAnalysis(url);
+      displayLinkResults(data);
+    } catch (err) {
+      console.error(err);
+      if (err.message.includes('fetch') || err.message.includes('Failed')) {
+        showToast('Backend scraper offline. Jalankan server scraper di port 8000.');
+      } else {
+        showToast('Error: ' + err.message);
+      }
+    } finally {
+      btn.classList.remove('loading');
+      btn.innerHTML = 'SCAN REVIEW DARI LINK';
+    }
+  }
+
+  /* ── DISPLAY LINK RESULTS ── */
+  function displayLinkResults(data) {
+    const panel = document.getElementById('linkResultPanel');
+    const body  = document.getElementById('linkResultBody');
+    panel.style.display = 'block';
+
+    const reviews = data.reviews || [];
+    const meta    = data.meta   || {};
+
+    if (reviews.length === 0) {
+      body.innerHTML = '<div class="empty-state"><div class="empty-text">Tidak ada review yang ditemukan dari link ini.</div></div>';
+      return;
+    }
+
+    const fakeCount  = reviews.filter(r => r.fakeScore >= 0.5).length;
+    const realCount  = reviews.length - fakeCount;
+    const fakeRatio  = Math.round((fakeCount / reviews.length) * 100);
+    const overallCls = fakeRatio >= 60 ? 'fake' : fakeRatio >= 35 ? 'suspicious' : 'real';
+
+    document.getElementById('linkResultDot').style.background =
+      overallCls === 'fake' ? 'var(--fake)' : overallCls === 'suspicious' ? 'var(--suspicious)' : 'var(--real)';
+    document.getElementById('linkResultTag').textContent = meta.kesimpulan || (fakeRatio + '% TERINDIKASI PALSU');
+
+    body.innerHTML = `
+      <div class="link-summary">
+        <div class="link-summary-card">
+          <div class="link-summary-num" style="color:var(--text)">${reviews.length}</div>
+          <div class="link-summary-label">TOTAL REVIEW</div>
+        </div>
+        <div class="link-summary-card">
+          <div class="link-summary-num" style="color:var(--fake)">${fakeCount}</div>
+          <div class="link-summary-label">TERINDIKASI PALSU</div>
+        </div>
+        <div class="link-summary-card">
+          <div class="link-summary-num" style="color:var(--real)">${realCount}</div>
+          <div class="link-summary-label">TERINDIKASI ASLI</div>
+        </div>
+      </div>
+      ${meta.pctPalsu ? `<div style="font-size:0.72rem;color:var(--muted);margin-bottom:16px;padding:10px 14px;background:rgba(255,107,0,0.05);border-radius:8px;border:1px solid rgba(255,107,0,0.15)">Persentase palsu: <strong style="color:var(--accent)">${meta.pctPalsu}</strong></div>` : ''}
+      <div class="signals-title" style="margin-bottom:12px">DETAIL PER REVIEW</div>
+${reviews.map((r, i) => {
+        const cls   = r.fakeScore >= 0.6 ? 'fake' : r.fakeScore >= 0.35 ? 'suspicious' : 'real';
+        const label = r.status || (cls === 'fake' ? 'PALSU / BUZZER' : cls === 'suspicious' ? 'MENCURIGAKAN' : 'ASLI');
+        const authPct = Math.round((r.authScore ?? (1 - r.fakeScore)) * 100);
+        const fakePct = Math.round(r.fakeScore * 100);
+        const verdictPct = cls === 'real' ? authPct : fakePct;
+        const barPct = Math.max(6, verdictPct);
+        return `
+          <div class="link-review-card">
+            <div class="link-review-header">
+              <div class="link-review-user">${r.username || 'User ' + (i+1)}</div>
+              <div class="link-review-verdict ${cls}">${label} — ${verdictPct}%</div>
+            </div>
+            <div class="link-review-text">${r.text}</div>
+            <div style="display:flex;gap:8px;font-size:0.62rem;color:var(--muted);margin-bottom:8px;flex-wrap:wrap">
+              <span>Keaslian teks: ${r.skorTeks !== undefined ? (r.skorTeks*100).toFixed(1)+'%' : '-'}</span>
+              <span>|</span>
+              <span>Skor nama: ${r.skorNama !== undefined ? (r.skorNama*100).toFixed(1)+'%' : '-'}</span>
+              <span>|</span>
+              <span>Mismatch: ${r.mismatch !== undefined && r.mismatch !== null ? (r.mismatch*100).toFixed(1)+'%' : '-'}</span>
+              <span>|</span>
+              <span>Risiko meta: ${r.metaRisk !== undefined && r.metaRisk !== null ? (r.metaRisk*100).toFixed(1)+'%' : '-'}</span>
+            </div>
+            <div class="link-review-bar-wrap">
+              <div class="link-review-bar" style="width:${barPct}%;background:${cls==='fake'?'var(--fake)':cls==='suspicious'?'var(--suspicious)':'var(--real)'}"></div>
+            </div>
+          </div>`;
+      }).join('')}
+    `;
+
+    addToHistory(
+      '[Link] ' + (data.meta?.total || reviews.length) + ' review dianalisis',
+      { fakeScore: fakeRatio / 100 }
+    );
+
+    panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  /* ── RATING ── */
+  function setRating(n) {
+    currentRating = n;
+    document.querySelectorAll('.star').forEach((s, i) => {
+      s.classList.toggle('active', i < n);
+    });
+  }
+
+  /* ── WORD COUNT ── */
+  document.getElementById('reviewText').addEventListener('input', updateWordCount);
+  function updateWordCount() {
+    const text = getReviewText();
+    const words = text.trim() ? text.trim().split(/\s+/).length : 0;
+    document.getElementById('wordCountDisplay').value = words + ' kata';
+  }
+
+  function getReviewText() {
+    return document.getElementById('reviewText').value;
+  }
+
+  /* ══════════════════════════════════════════════════════════
+     CORE ANALYSIS ENGINE
+     Backend: FastAPI (app.py) — port 8000
+     Endpoint manual : POST /analisis-manual  { teks_ulasan }
+     Endpoint link   : POST /analisis-link    { url }
+     Model           : model_review.h5 + tokenizer.json
+  ══════════════════════════════════════════════════════════ */
+
+  // Semua endpoint ada di satu backend FastAPI port 8000
+  const API_BASE = 'http://127.0.0.1:8000';
+
+  /* ── ANALISIS MANUAL: kirim teks ke /analisis-manual ── */
+  function collectManualMetadata(text) {
+    return {
+      teks_ulasan: text,
+      rating: currentRating || null,
+      kategori_produk: document.getElementById('productCategory').value || null,
+      jumlah_kata: text.trim() ? text.trim().split(/\s+/).length : 0,
+      tanggal_review: document.getElementById('reviewDate').value || null,
+      konteks_tambahan: document.getElementById('extraContext').value.trim() || null,
+      nama_reviewer: document.getElementById('reviewerName').value.trim() || null
+    };
+  }
+
+  async function runNLPAnalysis(text) {
+    const payload = collectManualMetadata(text);
+    const res = await fetch(`${API_BASE}/analisis-manual`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(15000)
+    });
+
+    if (!res.ok) throw new Error(`Server error: HTTP ${res.status}`);
+    const data = await res.json();
+    // Response baru sudah memasukkan metadata dan mismatch rating-sentimen
+
+    const skorNorm  = Math.max(0, Math.min(1, Number(data.skor || 0) / 100)); // 0-1, makin tinggi makin ASLI
+    const fakeScore = 1 - skorNorm; // frontend memakai fakeScore: makin tinggi = makin palsu
+
+    setBackendStatus('online');
+    return {
+      fakeScore,
+      sentimentScore: skorNorm,
+      mismatchScore: Math.max(0, Math.min(1, Number(data.mismatch_score || 0))),
+      metadataRisk: Math.max(0, Math.min(1, Number(data.metadata_risk || 0))),
+      reviewerScore: data.reviewer_score,
+      ratingScore: data.rating_score,
+      ratingValue: data.rating,
+      backendVerdict: data.label_tampilan || data.kesimpulan,
+      backendClass: data.display_class || null,
+      sinkronisasiStatus: data.sinkronisasi_status || null,
+      signals: Array.isArray(data.signals) ? data.signals : [
+        `HASIL MODEL: ${data.kesimpulan}`,
+        `SKOR KEASLIAN: ${Number(data.skor || 0).toFixed(1)}%`,
+      ],
+      patternFlags: Array.isArray(data.flags) ? data.flags : [],
+      modelRaw: data
+    };
+  }
+
+  /* ── ANALISIS LINK: kirim url ke /analisis-link ── */
+  async function runLinkAnalysis(url) {
+    const res = await fetch(`${API_BASE}/analisis-link`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url }),
+      signal: AbortSignal.timeout(120000)   // scraping bisa lama, timeout 2 menit
+    });
+    const raw = await res.json();
+    if (!res.ok) {
+      const detail = typeof raw.detail === 'string'
+        ? raw.detail
+        : Array.isArray(raw.detail)
+          ? raw.detail.map(d => d.msg || JSON.stringify(d)).join('; ')
+          : 'Gagal menghubungi backend scraper.';
+      throw new Error(detail);
+    }
+    if (raw.error) throw new Error(raw.error);
+
+    // Response dari app.py:
+    // { url_produk, total_ulasan_ditemukan, persentase_palsu, kesimpulan_sistem, rincian: [...] }
+    // Kita mapping ke format yang dipakai displayLinkResults()
+    const reviews = (raw.rincian || []).map(r => ({
+      username  : r.nama_reviewer,
+      text      : r.teks_ulasan,
+      authScore : Math.max(0, Math.min(1, Number(r.skor_akhir || 0))),
+      fakeScore : 1 - Math.max(0, Math.min(1, Number(r.skor_akhir || 0))),
+      skorTeks  : r.skor_teks_ai,
+      skorNama  : r.skor_nama,
+      mismatch  : r.mismatch_score,
+      metaRisk  : r.metadata_risk,
+      status    : r.status
+    }));
+
+    return {
+      reviews,
+      meta: {
+        total       : raw.total_ulasan_ditemukan,
+        pctPalsu    : raw.persentase_palsu,
+        kesimpulan  : raw.kesimpulan_sistem
+      }
+    };
+  }
+
+  /* ── CV (placeholder, ganti dengan kode CV kamu) ── */
+  async function runCVAnalysis(imageData) {
+    return simulateCV(imageData);
+  }
+  /* ── CV SIMULATION (placeholder) ── */
+  function simulateCV(imageData) {
+    if (!imageData) return { manipulationScore: 0, findings: [], metadata: {} };
+    const rand = () => Math.random();
+    const manipulationScore = 0.2 + rand() * 0.6;
+    const allFindings = [
+      { icon: '[1]', title: 'Metadata EXIF', detail: rand() > 0.5 ? 'Timestamp tidak konsisten' : 'Metadata normal' },
+      { icon: '[2]', title: 'Analisis Kompresi', detail: rand() > 0.4 ? 'Re-kompresi JPEG terdeteksi' : 'Kompresi normal' },
+      { icon: '[3]', title: 'Deteksi Clone', detail: rand() > 0.6 ? 'Region duplikat terdeteksi' : 'Tidak ada duplikat' },
+      { icon: '[4]', title: 'Konsistensi Cahaya', detail: rand() > 0.5 ? 'Arah cahaya tidak konsisten' : 'Pencahayaan konsisten' },
+    ];
+    const findings = allFindings.sort(() => rand() - 0.5).slice(0, 3);
+    return { manipulationScore, findings, metadata: { imageData } };
+  }
+
+  /* ── BACKEND STATUS ── */
+  function setBackendStatus(state) {
+    const dot  = document.getElementById('statusDot');
+    const text = document.getElementById('statusText');
+    if (state === 'online') {
+      dot.style.background = 'var(--real)';
+      dot.style.boxShadow  = '0 0 6px var(--real)';
+      text.textContent     = 'MODEL AKTIF';
+      text.style.color     = 'var(--real)';
+    } else {
+      dot.style.background = 'var(--fake)';
+      dot.style.boxShadow  = '0 0 6px var(--fake)';
+      text.textContent     = 'BACKEND OFFLINE';
+      text.style.color     = 'var(--suspicious)';
+    }
+  }
+
+  // Cek health backend saat halaman dibuka
+  (async () => {
+    try {
+      const r = await fetch(`${API_BASE}/health`, { signal: AbortSignal.timeout(4000) });
+      setBackendStatus(r.ok ? 'online' : 'offline');
+    } catch {
+      setBackendStatus('offline');
+    }
+  })();
+
+  /* ── ANALYZE REVIEW (MANUAL) ── */
+  async function analyzeReview() {
+    const text     = getReviewText();
+    const reviewer = document.getElementById('reviewerName').value.trim();
+    const rating   = currentRating;
+
+    if (!text.trim()) {
+      showToast('[!] Masukkan teks review terlebih dahulu');
+      return;
+    }
+
+    if (!rating) {
+      showToast('[!] Pilih rating bintang terlebih dahulu');
+      return;
+    }
+
+    const btn = document.getElementById('analyzeBtn');
+    btn.classList.add('loading');
+    btn.innerHTML = 'MENGANALISIS <span class="dots"><span class="dot"></span><span class="dot"></span><span class="dot"></span></span>';
+
+    try {
+      const nlpResult = await runNLPAnalysis(text);
+      displayResults({ nlpResult, text, reviewer });
+      addToHistory(reviewer ? reviewer + ': ' + text : text, nlpResult);
+    } catch (err) {
+      console.error('analyzeReview error:', err);
+      if (err.message.includes('Failed to fetch') || err.message.includes('NetworkError') || err.message.includes('timeout')) {
+        showToast('Backend offline. Jalankan "python -m uvicorn app.main:app --reload --port 8000" terlebih dahulu.');
+        setBackendStatus('offline');
+      } else {
+        showToast('Error: ' + err.message);
+      }
+    } finally {
+      btn.classList.remove('loading');
+      btn.innerHTML = 'ANALISIS SEKARANG';
+    }
+  }
+
+  /* ── DISPLAY RESULTS ── */
+  function displayResults({ nlpResult, text, reviewer }) {
+    const panel = document.getElementById('resultPanel');
+    panel.classList.add('show');
+
+    const fakeScore = nlpResult.fakeScore;
+    const verdictClass = nlpResult.backendClass || (fakeScore >= 0.6 ? 'fake' : fakeScore >= 0.35 ? 'suspicious' : 'real');
+    const verdict = nlpResult.backendVerdict || (fakeScore >= 0.6 ? 'REVIEW PALSU' : fakeScore >= 0.35 ? 'MENCURIGAKAN' : 'REVIEW ASLI');
+
+    const dotColors = { fake: 'var(--fake)', real: 'var(--real)', suspicious: 'var(--suspicious)' };
+    document.getElementById('resultDot').style.background = dotColors[verdictClass];
+
+    const tagLabels = {
+      fake: '[ ! ] PALSU TERDETEKSI',
+      real: '[ + ] ASLI TERDETEKSI',
+      suspicious: nlpResult.backendVerdict && /OVER-PRAISING|BUZZER POSITIF/i.test(nlpResult.backendVerdict)
+        ? '[ ? ] PROMOSI EKSTREM'
+        : '[ ? ] PERLU DITINJAU'
+    };
+    document.getElementById('resultTag').textContent = tagLabels[verdictClass];
+
+    const icons = { fake: '!', real: '+', suspicious: '?' };
+    const subs = {
+      fake: reviewer ? `Review dari "${reviewer}" terindikasi anomali` : 'Review ini kemungkinan besar tidak autentik',
+      real: reviewer ? `Review dari "${reviewer}" tampak konsisten` : 'Review ini tampak konsisten dan autentik',
+      suspicious: nlpResult.backendVerdict && /OVER-PRAISING|BUZZER POSITIF/i.test(nlpResult.backendVerdict)
+        ? `Review dari "${reviewer}" sinkron dengan rating, tetapi terlalu bombastis`
+        : reviewer ? `Review dari "${reviewer}" perlu ditinjau lebih lanjut` : 'Ada beberapa elemen yang perlu diwaspadai'
+    };
+
+    document.getElementById('verdictIcon').className = 'verdict-icon ' + verdictClass;
+    document.getElementById('verdictIcon').textContent = icons[verdictClass];
+    document.getElementById('verdictTitle').className = 'verdict-title ' + verdictClass;
+    document.getElementById('verdictTitle').textContent = verdict;
+    document.getElementById('verdictSub').textContent = subs[verdictClass];
+    const confidenceValue = verdictClass === 'real'
+      ? Math.round((1 - fakeScore) * 100)
+      : Math.round(fakeScore * 100);
+    const confidenceLabel = verdictClass === 'real'
+      ? 'KEYAKINAN KEASLIAN'
+      : verdictClass === 'fake'
+        ? 'KEYAKINAN ANOMALI'
+        : 'TINGKAT KEWASPADAAN';
+    document.getElementById('confidenceNum').className = 'confidence-num ' + verdictClass;
+    document.getElementById('confidenceNum').textContent = confidenceValue + '%';
+    document.getElementById('confidenceLabel').textContent = confidenceLabel;
+
+    const wordCount = text.trim().split(/\s+/).length;
+    const metrics = [
+      {
+        label: 'RISIKO ANOMALI',
+        value: Math.round(fakeScore * 100) + '%',
+        bar: fakeScore,
+        detail: nlpResult.signals.length + ' sinyal dianalisis',
+        color: fakeScore > 0.6 ? 'var(--fake)' : fakeScore > 0.35 ? 'var(--suspicious)' : 'var(--real)'
+      },
+      {
+        label: 'KEASLIAN AKHIR',
+        value: Math.round(nlpResult.sentimentScore * 100) + '%',
+        bar: nlpResult.sentimentScore,
+        detail: nlpResult.sentimentScore > 0.6 ? 'Isi teks cenderung autentik' : 'Isi teks cenderung berisiko',
+        color: nlpResult.sentimentScore > 0.6 ? 'var(--real)' : 'var(--fake)'
+      },
+      {
+        label: 'MISMATCH',
+        value: Math.round((nlpResult.mismatchScore || 0) * 100) + '%',
+        bar: nlpResult.mismatchScore || 0,
+        detail: nlpResult.ratingValue ? `Teks vs rating ${nlpResult.ratingValue}/5` : 'Rating belum tersedia',
+        color: (nlpResult.mismatchScore || 0) > 0.6 ? 'var(--fake)' : (nlpResult.mismatchScore || 0) > 0.35 ? 'var(--suspicious)' : 'var(--real)'
+      },
+      {
+        label: 'RISIKO META',
+        value: Math.round((nlpResult.metadataRisk || 0) * 100) + '%',
+        bar: nlpResult.metadataRisk || 0,
+        detail: reviewer ? `Nama reviewer: ${reviewer}` : `${wordCount} kata`,
+        color: (nlpResult.metadataRisk || 0) > 0.5 ? 'var(--fake)' : (nlpResult.metadataRisk || 0) > 0.25 ? 'var(--suspicious)' : 'var(--real)'
+      }
+    ];
+
+    document.getElementById('metricsGrid').innerHTML = metrics.map(m => `
+      <div class="metric-card">
+        <div class="metric-label">${m.label}</div>
+        <div class="metric-value" style="color:${m.color}">${m.value}</div>
+        <div class="metric-bar-wrap"><div class="metric-bar" style="width:0%;background:${m.color}" data-target="${m.bar*100}"></div></div>
+        <div class="metric-detail">${m.detail}</div>
+      </div>
+    `).join('');
+
+    setTimeout(() => {
+      document.querySelectorAll('.metric-bar').forEach(bar => {
+        bar.style.width = bar.dataset.target + '%';
+      });
+    }, 60);
+
+    const allSignals = [
+      ...nlpResult.signals.map(s => ({
+        text: s,
+        cls: /MISMATCH|EKSTREM|RISIKO|NEGATIF|POSITIF/i.test(s) ? 'yellow' : 'green'
+      })),
+      ...(nlpResult.patternFlags || []).map(s => ({
+        text: s,
+        cls: /TIDAK ADA ANOMALI/i.test(s) ? 'green' : 'red'
+      }))
+    ];
+    if (allSignals.length === 0) allSignals.push({ text: 'Tidak ada sinyal mencurigakan', cls: 'green' });
+    document.getElementById('signalTags').innerHTML = allSignals.map(s =>
+      `<div class="signal-tag ${s.cls}">${s.text}</div>`
+    ).join('');
+
+    document.getElementById('cvSection').style.display = 'none';
+
+    const pct = Math.round(fakeScore * 100);
+    const mismatchPct = Math.round((nlpResult.mismatchScore || 0) * 100);
+    const metaPct = Math.round((nlpResult.metadataRisk || 0) * 100);
+    const explanations = {
+      fake: `Sistem mendeteksi tingkat anomali <mark>${pct}%</mark>. Ketidaksesuaian antara isi teks, rating, dan metadata cukup kuat.${mismatchPct ? ` Mismatch sentiment-rating mencapai <mark>${mismatchPct}%</mark>.` : ''}${reviewer ? ` Nama akun "<mark>${reviewer}</mark>" ikut diperhitungkan.` : ''}`,
+      suspicious: `Review ini berada di zona waspada dengan skor anomali <mark>${pct}%</mark>. Ada beberapa sinyal metadata atau mismatch yang perlu ditinjau.${metaPct ? ` Risiko metadata saat ini sekitar <mark>${metaPct}%</mark>.` : ''}`,
+      real: `Skor anomali rendah <mark>${pct}%</mark> menunjukkan review ini relatif konsisten. Teks, rating, dan metadata tidak menunjukkan pola manipulasi yang kuat.`
+    };
+    document.getElementById('explanationText').innerHTML = explanations[verdictClass];
+
+    renderSafetyPanel(fakeScore, verdictClass);
+    panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  /* ── SAFETY PANEL ── */
+  function renderSafetyPanel(fakeScore, verdictClass) {
+    const panel = document.getElementById('safetyPanel');
+    panel.style.display = 'block';
+
+    // Posisi pointer: fakeScore tinggi = bahaya (kiri), rendah = aman (kanan)
+    const safeScore = 1 - fakeScore;   // 0 = bahaya, 1 = aman
+    const leftPct   = Math.round(safeScore * 100);
+    document.getElementById('safetyBarInner').style.left = leftPct + '%';
+
+    let safeLabel, safeColor, safeDesc;
+
+    if (safeScore >= 0.8) {
+      safeLabel = 'SANGAT AMAN';
+      safeColor = 'var(--real)';
+      safeDesc  = 'Review pada toko ini sangat meyakinkan. Sangat kecil kemungkinan adanya review palsu atau buzzer. Kamu bisa berbelanja dengan tenang.';
+    } else if (safeScore >= 0.6) {
+      safeLabel = 'AMAN';
+      safeColor = '#6abf69';
+      safeDesc  = 'Review pada toko ini tergolong autentik. Meski ada sedikit keraguan, secara keseluruhan toko ini layak dipercaya.';
+    } else if (safeScore >= 0.4) {
+      safeLabel = 'PERLU WASPADA';
+      safeColor = 'var(--suspicious)';
+      safeDesc  = 'Terdapat indikasi review yang tidak sepenuhnya autentik. Disarankan untuk membaca review secara lebih kritis dan memeriksa riwayat toko sebelum membeli.';
+    } else if (safeScore >= 0.2) {
+      safeLabel = 'BERISIKO';
+      safeColor = '#ff7f50';
+      safeDesc  = 'Sistem mendeteksi pola yang mengindikasikan kemungkinan review palsu atau buzzer. Berhati-hatilah sebelum memutuskan untuk membeli.';
+    } else {
+      safeLabel = 'BERBAHAYA';
+      safeColor = 'var(--fake)';
+      safeDesc  = 'Review pada toko ini sangat mencurigakan dan kemungkinan besar merupakan review palsu atau dibuat oleh buzzer berbayar. Tidak disarankan untuk berbelanja di toko ini.';
+    }
+
+    document.getElementById('safetyVerdict').textContent  = safeLabel;
+    document.getElementById('safetyVerdict').style.color  = safeColor;
+    document.getElementById('safetyDesc').textContent     = safeDesc;
+    document.getElementById('safetyBarInner').style.borderColor = safeColor;
+  }
+
+  /* ── HISTORY ── */
+  function addToHistory(text, nlpResult) {
+    const fakeScore    = nlpResult.fakeScore;
+    const verdictClass = fakeScore >= 0.6 ? 'fake' : fakeScore >= 0.35 ? 'suspicious' : 'real';
+    const verdict      = fakeScore >= 0.6 ? 'REVIEW PALSU' : fakeScore >= 0.35 ? 'MENCURIGAKAN' : 'REVIEW ASLI';
+
+    const entry = {
+      text, verdict, verdictClass,
+      score    : Math.round(fakeScore * 100),
+      timestamp: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
+    };
+    history.unshift(entry);
+
+    stats.total++;
+    if (verdictClass === 'fake') stats.fake++;
+    else if (verdictClass === 'real') stats.real++;
+    stats.totalConf += fakeScore;
+
+    document.getElementById('totalAnalyzed').textContent = stats.total;
+    document.getElementById('fakeCount').textContent     = stats.fake;
+    document.getElementById('realCount').textContent     = stats.real;
+    const avg = Math.round((stats.totalConf / stats.total) * 100);
+    document.getElementById('avgAccuracy').textContent   = avg + '%';
+    document.getElementById('historyCount').textContent  = stats.total + ' ENTRI';
+
+    renderHistory();
+  }
+
+  function renderHistory() {
+    const list = document.getElementById('historyList');
+    list.innerHTML = history.map(h => `
+      <div class="history-item">
+        <div class="history-verdict ${h.verdictClass}"></div>
+        <div class="history-text">${h.text.substring(0, 80)}${h.text.length > 80 ? '...' : ''}</div>
+        <div class="history-badge ${h.verdictClass}">${h.verdict}</div>
+        <div class="history-pct ${h.verdictClass}">${h.score}%</div>
+        <div style="font-size:0.65rem;color:var(--muted);margin-left:8px">${h.timestamp}</div>
+      </div>
+    `).join('');
+  }
+
+  /* ── TOAST ── */
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 3000);
+  }
+
+  // Init
+  document.getElementById('reviewDate').value = new Date().toISOString().split('T')[0];
+
+</script>
+</body>
+</html>

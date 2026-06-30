@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: sentiment-shopee-api
+    runtime: docker
+    plan: free
+    autoDeploy: true
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHONUNBUFFERED
+        value: "1"
+      - key: MODEL_PATH
+        value: /app/models/model_review.h5
+      - key: TOKENIZER_PATH
+        value: /app/models/tokenizer.json
+      - key: TRAINING_METADATA_PATH
+        value: /app/models/training_metadata.json
+      - key: ALLOWED_ORIGINS
+        value: "*"
+      - key: RAPIDAPI_HOST
+        value: shopee-scraper1.p.rapidapi.com
+      - key: RAPIDAPI_URL
+        value: https://shopee-scraper1.p.rapidapi.com/
+      - key: RAPIDAPI_KEY
+        sync: false

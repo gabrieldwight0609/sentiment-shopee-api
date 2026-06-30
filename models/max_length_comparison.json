@@ -1,0 +1,65 @@
+{
+  "dataset": "D:\\fake reviews dataset.csv",
+  "comparison_metric_priority": [
+    "test_f1",
+    "test_accuracy",
+    "validation_accuracy"
+  ],
+  "results": [
+    {
+      "max_length": 32,
+      "elapsed_seconds": 6.57,
+      "validation_accuracy": 0.8919854760169983,
+      "test_accuracy": 0.893669605255127,
+      "test_precision": 0.9103092783505154,
+      "test_recall": 0.8733926805143423,
+      "test_f1": 0.8914689550731953
+    },
+    {
+      "max_length": 50,
+      "elapsed_seconds": 7.73,
+      "validation_accuracy": 0.9018799662590027,
+      "test_accuracy": 0.9058687686920166,
+      "test_precision": 0.8811145510835914,
+      "test_recall": 0.938344873062974,
+      "test_f1": 0.9088296343605301
+    },
+    {
+      "max_length": 64,
+      "elapsed_seconds": 7.85,
+      "validation_accuracy": 0.8472955226898193,
+      "test_accuracy": 0.8511374592781067,
+      "test_precision": 0.7810026385224275,
+      "test_recall": 0.9759314210352786,
+      "test_f1": 0.8676535248424446
+    },
+    {
+      "max_length": 80,
+      "elapsed_seconds": 9.1,
+      "validation_accuracy": 0.9094656705856323,
+      "test_accuracy": 0.9142763018608093,
+      "test_precision": 0.903629938965628,
+      "test_recall": 0.9274645565446752,
+      "test_f1": 0.9153921249593231
+    },
+    {
+      "max_length": 100,
+      "elapsed_seconds": 10.68,
+      "validation_accuracy": 0.8974274396896362,
+      "test_accuracy": 0.90339595079422,
+      "test_precision": 0.9450709348854128,
+      "test_recall": 0.8565776458951533,
+      "test_f1": 0.8986509858180561
+    },
+    {
+      "max_length": 128,
+      "elapsed_seconds": 14.49,
+      "validation_accuracy": 0.9140831232070923,
+      "test_accuracy": 0.9180679321289062,
+      "test_precision": 0.9193121693121693,
+      "test_recall": 0.9165842400263765,
+      "test_f1": 0.9179461779758957
+    }
+  ],
+  "best_max_length": 128
+}

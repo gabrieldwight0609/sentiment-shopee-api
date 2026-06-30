@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+.env
+models/*.h5
+models/*.keras
+models/tokenizer.json
+!models/model_review.h5
+!models/tokenizer.json
+!models/training_metadata.json
